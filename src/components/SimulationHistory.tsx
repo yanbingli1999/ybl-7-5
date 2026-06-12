@@ -1,4 +1,5 @@
-import { History, Play, Trash2, Check } from 'lucide-react';
+import { useState } from 'react';
+import { History, Play, Trash2, Check, Copy } from 'lucide-react';
 import type { SimulationResult } from '../../shared/types.js';
 import { formatNumber, formatPercentage } from '../../shared/monteCarlo.js';
 
@@ -10,6 +11,19 @@ interface Props {
 }
 
 export default function SimulationHistory({ simulations, currentId, onSelect, onDelete }: Props) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopySeed = async (e: React.MouseEvent, simId: string, seed: number) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(String(seed));
+      setCopiedId(simId);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      alert('复制失败');
+    }
+  };
+
   return (
     <div className="card">
       <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
@@ -50,6 +64,23 @@ export default function SimulationHistory({ simulations, currentId, onSelect, on
                     <div className="text-xs text-monte-muted mb-2 flex items-center gap-3 flex-wrap">
                       <span>{new Date(sim.timestamp).toLocaleString('zh-CN')}</span>
                       <span className="font-mono">{formatNumber(sim.iterations, 0)} 次</span>
+                    </div>
+                    <div className="text-xs mb-2 flex items-center gap-2">
+                      <span className="text-monte-muted">种子:</span>
+                      <code className="font-mono text-monte-accent/90 bg-monte-accent/10 px-1.5 py-0.5 rounded">
+                        {sim.seed}
+                      </code>
+                      <button
+                        onClick={(e) => handleCopySeed(e, sim.id, sim.seed)}
+                        className="p-0.5 rounded text-monte-muted hover:text-monte-accent hover:bg-monte-accent/10 transition-colors"
+                        title="复制种子编号"
+                      >
+                        {copiedId === sim.id ? (
+                          <Check className="w-3 h-3 text-monte-safe" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-[11px]">
                       <div className="p-1.5 rounded-md bg-monte-card/60">

@@ -55,6 +55,7 @@ export interface SimulationResult {
   projectId: string;
   runName: string;
   iterations: number;
+  seed: number;
   timestamp: string;
   mean: number;
   median: number;
@@ -113,6 +114,7 @@ export interface RunSimulationDto {
   iterations: number;
   threshold: number;
   runName?: string;
+  seed?: number;
 }
 
 export interface CreateCompareDto {

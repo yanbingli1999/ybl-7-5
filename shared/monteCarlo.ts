@@ -1,12 +1,29 @@
 import type { Variable, SimulationResult, Percentiles, Histogram, HistogramBin, SensitivityItem } from './types';
 import { v4 as uuidv4 } from 'uuid';
 
-export function sampleTriangular(min: number, mostLikely: number, max: number): number {
+export type Rng = () => number;
+
+export function mulberry32(seed: number): Rng {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function generateRandomSeed(): number {
+  return Math.floor(Math.random() * 0xffffffff) >>> 0;
+}
+
+export function sampleTriangular(min: number, mostLikely: number, max: number, rng?: Rng): number {
   if (min > max) [min, max] = [max, min];
   if (mostLikely < min) mostLikely = min;
   if (mostLikely > max) mostLikely = max;
 
-  const u = Math.random();
+  const u = rng ? rng() : Math.random();
   const range = max - min;
 
   if (range === 0) return min;
@@ -155,6 +172,7 @@ export interface SimulateOptions {
   iterations: number;
   threshold: number;
   runName?: string;
+  seed?: number;
 }
 
 export function runMonteCarloSimulation(
@@ -163,6 +181,8 @@ export function runMonteCarloSimulation(
   options: SimulateOptions
 ): SimulationResult {
   const { iterations, threshold, runName } = options;
+  const seed = (options.seed != null ? Number(options.seed) : generateRandomSeed());
+  const rng = mulberry32(seed);
 
   const variableSamples: Record<string, number[]> = {};
   variables.forEach(v => {
@@ -174,7 +194,7 @@ export function runMonteCarloSimulation(
   for (let i = 0; i < iterations; i++) {
     let iterResult = 0;
     for (const v of variables) {
-      const sample = sampleTriangular(v.min, v.mostLikely, v.max);
+      const sample = sampleTriangular(v.min, v.mostLikely, v.max, rng);
       variableSamples[v.id][i] = sample;
       iterResult += sample * v.weight;
     }
@@ -196,6 +216,7 @@ export function runMonteCarloSimulation(
     projectId,
     runName: runName || `运行 ${new Date().toLocaleString('zh-CN')}`,
     iterations,
+    seed,
     timestamp: new Date().toISOString(),
     mean,
     median,

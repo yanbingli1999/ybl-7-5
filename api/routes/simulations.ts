@@ -42,12 +42,14 @@ router.post('/project/:projectId', (req: Request, res: Response) => {
   const dto = req.body as RunSimulationDto;
   const iterations = Math.max(100, Math.min(100000, Number(dto.iterations) || 10000));
   const threshold = Number(dto.threshold) ?? 0;
+  const seed = dto.seed != null ? Number(dto.seed) : undefined;
 
   try {
     const result = runMonteCarloSimulation(projectId, variables, {
       iterations,
       threshold,
       runName: dto.runName,
+      seed,
     });
 
     projectsStore.update(projectId, { updatedAt: new Date().toISOString() });

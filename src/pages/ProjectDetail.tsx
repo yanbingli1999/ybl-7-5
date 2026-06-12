@@ -2,12 +2,12 @@ import { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Plus, Trash2, Play, RefreshCw, BarChart3, AlertTriangle,
-  TrendingUp, Target, Layers, History, GitCompare, Pencil, X, Save,
-  Clock, DollarSign, Calendar, Settings, Info, Sparkles,
+  TrendingUp, Target, Layers, GitCompare, Pencil, X, Save,
+  Clock, DollarSign, Settings, Info, Sparkles, Dice6, Copy, Check,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAppStore } from '@/store/useAppStore';
-import { formatNumber, formatPercentage } from '../../shared/monteCarlo.js';
+import { formatNumber, formatPercentage, generateRandomSeed } from '../../shared/monteCarlo.js';
 import type { VariableType, CreateVariableDto, UpdateVariableDto, SimulationResult } from '../../shared/types.js';
 import HistogramChart from '@/components/HistogramChart';
 import SensitivityChart from '@/components/SensitivityChart';
@@ -34,6 +34,8 @@ export default function ProjectDetail() {
   const [iterations, setIterations] = useState(10000);
   const [threshold, setThreshold] = useState(0);
   const [runProgress, setRunProgress] = useState(0);
+  const [seed, setSeed] = useState<string>('');
+  const [copiedSeed, setCopiedSeed] = useState(false);
 
   const [varForm, setVarForm] = useState<Partial<any>>({
     name: '', type: 'custom' as VariableType, min: '', max: '', mostLikely: '', weight: '', unit: '',
@@ -137,15 +139,35 @@ export default function ProjectDetail() {
       const interval = setInterval(() => {
         setRunProgress(p => Math.min(p + Math.random() * 15, 85));
       }, 150);
-      const result = await api.simulations.run(id, { iterations, threshold });
+      const parsedSeed = seed.trim() !== '' ? Number(seed) : undefined;
+      const result = await api.simulations.run(id, {
+        iterations,
+        threshold,
+        seed: parsedSeed,
+      });
       clearInterval(interval);
       setRunProgress(100);
       addSimulation(result);
+      setSeed(String(result.seed));
       setTimeout(() => setRunProgress(0), 800);
     } catch (err) {
       alert(err instanceof Error ? err.message : '模拟失败');
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleGenerateSeed = () => {
+    setSeed(String(generateRandomSeed()));
+  };
+
+  const handleCopySeed = async (seedValue: number) => {
+    try {
+      await navigator.clipboard.writeText(String(seedValue));
+      setCopiedSeed(true);
+      setTimeout(() => setCopiedSeed(false), 2000);
+    } catch {
+      alert('复制失败');
     }
   };
 
@@ -367,6 +389,40 @@ export default function ProjectDetail() {
                   </div>
                 </div>
 
+                <div>
+                  <label className="label flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Dice6 className="w-3.5 h-3.5 text-monte-accent" />
+                      随机种子 (相同种子可复现结果)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleGenerateSeed}
+                      disabled={running}
+                      className="text-xs text-monte-accent hover:text-monte-accent2 hover:underline disabled:opacity-50 disabled:no-underline transition-colors"
+                    >
+                      随机生成
+                    </button>
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="留空自动生成，填写后相同参数+种子得到一致结果"
+                    value={seed}
+                    onChange={e => {
+                      const v = e.target.value;
+                      if (v === '' || /^\d+$/.test(v)) {
+                        setSeed(v);
+                      }
+                    }}
+                    disabled={running}
+                    className="input font-mono text-sm"
+                  />
+                  <p className="text-xs text-monte-muted mt-1">
+                    提示：从历史记录复制种子编号粘贴到此处即可复现对应模拟结果
+                  </p>
+                </div>
+
                 {running && runProgress > 0 && (
                   <div className="h-2 bg-monte-bg rounded-full overflow-hidden">
                     <div
@@ -453,10 +509,29 @@ export default function ProjectDetail() {
                         <div className={`text-xl font-bold ${riskLevel?.color}`}>{riskLevel?.level}</div>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-xs text-monte-muted mb-0.5">模拟名称</div>
-                      <div className="text-sm font-medium text-white">{currentSimulation.runName}</div>
-                      <div className="text-xs text-monte-muted mt-0.5 flex items-center justify-end gap-1">
+                    <div className="text-right space-y-1">
+                      <div>
+                        <div className="text-xs text-monte-muted mb-0.5">模拟名称</div>
+                        <div className="text-sm font-medium text-white">{currentSimulation.runName}</div>
+                      </div>
+                      <div className="flex items-center justify-end gap-1.5 group">
+                        <div className="text-xs text-monte-muted">种子:</div>
+                        <code className="text-xs font-mono text-monte-accent bg-monte-accent/10 px-2 py-0.5 rounded">
+                          {currentSimulation.seed}
+                        </code>
+                        <button
+                          onClick={() => handleCopySeed(currentSimulation.seed)}
+                          className="p-1 rounded text-monte-muted hover:text-monte-accent hover:bg-monte-accent/10 transition-colors"
+                          title="复制种子"
+                        >
+                          {copiedSeed ? (
+                            <Check className="w-3 h-3 text-monte-safe" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
+                      </div>
+                      <div className="text-xs text-monte-muted flex items-center justify-end gap-1">
                         <Clock className="w-3 h-3" />
                         {new Date(currentSimulation.timestamp).toLocaleString('zh-CN')}
                       </div>
